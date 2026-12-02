@@ -32,11 +32,12 @@ public:
 private:
     void worker_loop() {
         while (true) {
+            m_.lock();
             if (stop_) {
+                m_.unlock();
                 return;
             }
 
-            m_.lock();
             if (tasks_.empty()) {
                 m_.unlock();
                 continue;
