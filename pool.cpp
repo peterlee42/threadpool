@@ -1,11 +1,11 @@
 #include <chrono>
+#include <condition_variable>
 #include <functional>
 #include <iostream>
 #include <mutex>
 #include <queue>
 #include <thread>
 #include <vector>
-#include <condition_variable>
 
 class ThreadPool {
 public:
@@ -16,9 +16,10 @@ public:
     }
 
     ~ThreadPool() {
-        m_.lock();
-        stop_ = true;
-        m_.unlock();
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            stop_ = true;
+        }
         cv_.notify_all();
         for (auto& w : workers_) {
             w.join();
@@ -26,9 +27,10 @@ public:
     }
 
     void submit(std::function<void()> task) {
-        m_.lock();
-        tasks_.push(task);
-        m_.unlock();
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            tasks_.push(task);
+        }
         cv_.notify_one();
     }
 
@@ -36,11 +38,9 @@ private:
     void worker_loop() {
         while (true) {
             std::unique_lock<std::mutex> lock(m_);
-            cv_.wait(lock, [this]
-                     { return stop_ || !tasks_.empty(); });
+            cv_.wait(lock, [this] { return stop_ || !tasks_.empty(); });
 
-            if (stop_)
-            {
+            if (stop_ && tasks_.empty()) {
                 return;
             }
 
@@ -59,17 +59,18 @@ private:
     bool stop_ = false;
 };
 
-std::mutex print_m;
-
 int main() {
-    ThreadPool pool(4);
-    for (int i = 0; i < 8; ++i) {
-        pool.submit([i] {
-            print_m.lock();
-            std::cout << "task " << i << " ran on thread "
-                      << std::this_thread::get_id() << "\n";
-            print_m.unlock();
-        });
+    int done = 0;
+    std::mutex done_m;
+
+    {
+        ThreadPool pool(4);
+        for (int i = 0; i < 1000; ++i) {
+            pool.submit([&done, &done_m] {
+                std::lock_guard<std::mutex> done_lock(done_m);
+                ++done;
+            });
+        }
     }
-    std::this_thread::sleep_for(std::chrono::seconds(10));
+    std::cout << "done = " << done << "\n";
 }
