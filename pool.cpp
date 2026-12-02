@@ -5,6 +5,7 @@
 #include <queue>
 #include <thread>
 #include <vector>
+#include <condition_variable>
 
 class ThreadPool {
 public:
@@ -18,6 +19,7 @@ public:
         m_.lock();
         stop_ = true;
         m_.unlock();
+        cv_.notify_all();
         for (auto& w : workers_) {
             w.join();
         }
@@ -27,24 +29,24 @@ public:
         m_.lock();
         tasks_.push(task);
         m_.unlock();
+        cv_.notify_one();
     }
 
 private:
     void worker_loop() {
         while (true) {
-            m_.lock();
-            if (stop_) {
-                m_.unlock();
+            std::unique_lock<std::mutex> lock(m_);
+            cv_.wait(lock, [this]
+                     { return stop_ || !tasks_.empty(); });
+
+            if (stop_)
+            {
                 return;
             }
 
-            if (tasks_.empty()) {
-                m_.unlock();
-                continue;
-            }
-            
-            std::function<void()> task = tasks_.front(); tasks_.pop();
-            m_.unlock();
+            std::function<void()> task = tasks_.front();
+            tasks_.pop();
+            lock.unlock();
 
             task();
         }
@@ -53,6 +55,7 @@ private:
     std::vector<std::thread> workers_;
     std::queue<std::function<void()>> tasks_;
     std::mutex m_;
+    std::condition_variable cv_;
     bool stop_ = false;
 };
 
@@ -68,5 +71,5 @@ int main() {
             print_m.unlock();
         });
     }
-    std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::this_thread::sleep_for(std::chrono::seconds(10));
 }
