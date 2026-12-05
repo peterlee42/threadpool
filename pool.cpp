@@ -29,6 +29,9 @@ public:
     void submit(std::function<void()> task) {
         {
             std::lock_guard<std::mutex> lock(m_);
+            if (stop_) {
+                throw std::runtime_error("submit on stopped ThreadPool");
+            }
             tasks_.push(task);
         }
         cv_.notify_one();
