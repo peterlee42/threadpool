@@ -54,9 +54,15 @@ class ThreadPool {
       try {
         task();
       } catch (std::exception& e) {
-        std::cerr << "error: " << e.what() << "\n";
+        {
+          std::lock_guard<std::mutex> print_lock(print_m_);
+          std::cerr << "error: " << e.what() << "\n";
+        }
       } catch (...) {
-        std::cerr << "error: unknown exception\n";
+        {
+          std::lock_guard<std::mutex> print_lock(print_m_);
+          std::cerr << "error: unknown exception\n";
+        }
       }
     }
   }
@@ -64,6 +70,7 @@ class ThreadPool {
   std::vector<std::thread> workers_;
   std::queue<std::function<void()>> tasks_;
   std::mutex m_;
+  std::mutex print_m_;
   std::condition_variable cv_;
   bool stop_ = false;
 };
