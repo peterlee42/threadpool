@@ -1,1 +1,6 @@
-pool
+# Build output (binaries and macOS debug symbols from -g builds)
+build/
+*.dSYM/
+
+# macOS
+.DS_Store
